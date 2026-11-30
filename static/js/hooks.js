@@ -102,11 +102,11 @@ exports.cleanEmbedCode = (orig) => {
   if (value.indexOf('http://') === 0 || value.indexOf('https://') === 0) {
     if (value.indexOf('www.youtube.com') !== -1) {
       const video = escape(parseUrlParams(value).v);
-      // eslint-disable-next-line max-len
+
       res = `<iframe width="420" height="315" src="https://www.youtube.com/embed/${video}" frameborder="0" allowfullscreen></iframe>`;
     } else if (value.indexOf('vimeo.com') !== -1) {
       const video = escape(value.split('/').pop());
-      // eslint-disable-next-line max-len
+
       res = `<iframe src="http://player.vimeo.com/video/${video}?color=ffffff" width="420" height="236" frameborder="0" webkitAllowFullScreen mozallowfullscreen allowFullScreen></iframe>`;
     } else {
       console.warn(`Unsupported embed url: ${orig}`);
