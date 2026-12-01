@@ -78,20 +78,101 @@ const parseUrlParams = (url) => {
   return res;
 };
 
-exports.sanitize = (inputHtml) => {
-  // Monkeypatch the sanitizer a bit
-  // adding support for embed tags and fixing broken param tags
-  /* global html4, html */
-  html4.ELEMENTS.embed = html4.eflags.UNSAFE;
-  html4.ELEMENTS.param = html4.eflags.UNSAFE;
-  // NOT empty or we break stuff in some browsers...
+// Strict allow-list for pasted embed code. Anything not listed here is
+// dropped: unknown tags, every on* handler, srcdoc, style, and any URL that
+// is not an absolute http(s) URL (no javascript:, data:, blob:, relative or
+// protocol-relative URLs). The result is rendered into the line HTML of
+// every viewer, including read-only viewers and the timeslider.
+const has = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
+const flag = (name) => () => name;
+const pattern = (re) => (value) => (re.test(value) ? value : null);
+const httpUrl = (value) => {
+  value = `${value}`.trim();
+  return /^https?:\/\/[^\s]+$/i.test(value) ? value : null;
+};
+const dimension = pattern(/^\d{1,5}(?:%|px)?$/i);
+const mimeType = pattern(/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i);
+const preload = pattern(/^(?:auto|metadata|none)$/i);
+const title = (value) => `${value}`.slice(0, 200);
+const referrerPolicy = pattern(new RegExp(
+    '^(?:no-referrer|no-referrer-when-downgrade|origin|origin-when-cross-origin|' +
+    'same-origin|strict-origin|strict-origin-when-cross-origin|unsafe-url)$', 'i'));
 
-  return html.sanitizeWithPolicy(inputHtml, (tagName, attribs) => {
-    if ($.inArray(tagName, ['embed', 'object', 'iframe', 'param']) === -1) {
-      return null;
-    }
-    return attribs;
-  });
+const ALLOWED = {
+  iframe: {
+    src: httpUrl,
+    width: dimension,
+    height: dimension,
+    frameborder: pattern(/^\d$/),
+    allowfullscreen: flag('allowfullscreen'),
+    title,
+    // Permissions-policy list, e.g. "autoplay; fullscreen; picture-in-picture".
+    allow: pattern(/^[a-z0-9\-;:*'().,/\s]*$/i),
+    referrerpolicy: referrerPolicy,
+  },
+  video: {
+    src: httpUrl,
+    poster: httpUrl,
+    width: dimension,
+    height: dimension,
+    controls: flag('controls'),
+    loop: flag('loop'),
+    muted: flag('muted'),
+    preload,
+    title,
+  },
+  audio: {
+    src: httpUrl,
+    controls: flag('controls'),
+    loop: flag('loop'),
+    muted: flag('muted'),
+    preload,
+    title,
+  },
+  source: {
+    src: httpUrl,
+    type: mimeType,
+  },
+  embed: {
+    src: httpUrl,
+    type: mimeType,
+    width: dimension,
+    height: dimension,
+    title,
+  },
+};
+
+// Tag policy for html.sanitizeWithPolicy(). Returns a fresh
+// [name, value, ...] array holding only allow-listed attributes with valid
+// values, or null to drop the tag (and, for non-empty tags, its content).
+exports.embedTagPolicy = (tagName, attribs) => {
+  tagName = `${tagName}`.toLowerCase();
+  if (!has(ALLOWED, tagName)) return null;
+  const allowed = ALLOWED[tagName];
+  const out = [];
+  for (let i = 0; i < attribs.length; i += 2) {
+    const name = `${attribs[i]}`.toLowerCase();
+    if (!has(allowed, name) || out.indexOf(name) !== -1) continue;
+    const value = allowed[name](attribs[i + 1] == null ? '' : attribs[i + 1]);
+    if (value == null) continue;
+    out.push(name, value);
+  }
+  // iframe/embed/source are useless without a source; <video>/<audio> may
+  // carry theirs in child <source> tags.
+  if (tagName !== 'video' && tagName !== 'audio' && out.indexOf('src') === -1) return null;
+  return out;
+};
+
+exports.sanitize = (inputHtml) => {
+  // Teach the bundled html4 schema about the tags we accept. These flags
+  // only drive parsing; embedTagPolicy is the actual gate.
+  /* global html4, html */
+  html4.ELEMENTS.embed = html4.eflags.UNSAFE; // NOT empty or we break stuff in some browsers...
+  html4.ELEMENTS.video = html4.eflags.UNSAFE;
+  html4.ELEMENTS.audio = html4.eflags.UNSAFE;
+  html4.ELEMENTS.source = html4.eflags.UNSAFE | html4.eflags.EMPTY;
+
+  return html.sanitizeWithPolicy(inputHtml, exports.embedTagPolicy);
 };
 
 exports.cleanEmbedCode = (orig) => {
