@@ -123,6 +123,15 @@ describe(__filename, function () {
           '<audio controls="controls" src="https://x.example/a.mp3"></audio>');
     });
 
+    it('adds controls to autoplay-only video and audio', async function () {
+      assert.equal(
+          hooks.cleanEmbedCode('<video autoplay src="https://x.example/a.mp4"></video>'),
+          '<video src="https://x.example/a.mp4" controls="controls"></video>');
+      assert.equal(
+          hooks.cleanEmbedCode('<audio autoplay muted src="https://x.example/a.mp3"></audio>'),
+          '<audio muted="muted" src="https://x.example/a.mp3" controls="controls"></audio>');
+    });
+
     it('unsupported input still shows the invalid placeholder', async function () {
       assert.equal(hooks.cleanEmbedCode('<iframe src="javascript:alert(1)"></iframe>'), INVALID);
       assert.equal(hooks.cleanEmbedCode('not an embed'), INVALID);

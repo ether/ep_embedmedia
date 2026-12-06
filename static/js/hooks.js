@@ -160,6 +160,11 @@ exports.embedTagPolicy = (tagName, attribs) => {
   // iframe/embed/source are useless without a source; <video>/<audio> may
   // carry theirs in child <source> tags.
   if (tagName !== 'video' && tagName !== 'audio' && out.indexOf('src') === -1) return null;
+  // autoplay is not kept, so media must always offer native controls or a
+  // viewer would have no way to start it.
+  if ((tagName === 'video' || tagName === 'audio') && out.indexOf('controls') === -1) {
+    out.push('controls', 'controls');
+  }
   return out;
 };
 
